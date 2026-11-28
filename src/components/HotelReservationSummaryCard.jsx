@@ -2,8 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import DOMPurify from 'dompurify';
 import RefundPolicyTooltip from './RefundPolicyTooltip';
 import { getCurrencySymbol, useAuth } from '../context/AuthContext';
-import { decodeHtmlEntities, extractRateNotes } from '../utils/rateNotesUtils';
-import { getRateNoteSectionLabel } from './HotelRateNotesCard';
+import { decodeHtmlEntities, extractRateNotes, getRateNoteSectionLabel } from '../utils/rateNotesUtils';
 
 const SUMMARY_LOCALES = {
     en: {

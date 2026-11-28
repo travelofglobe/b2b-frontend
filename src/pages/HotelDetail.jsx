@@ -2302,7 +2302,8 @@ const HotelDetail = () => {
                             hubRateModel: {
                                 ...(room.hubRateModel || {}),
                                 rateCode: matchedRate.rateCode,
-                                price: matchedRate.price || room.hubRateModel?.price
+                                price: matchedRate.price || room.hubRateModel?.price,
+                                notes: matchedRate.notes || room.hubRateModel?.notes
                             }
                         };
                     }

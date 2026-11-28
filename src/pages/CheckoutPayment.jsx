@@ -7,6 +7,7 @@ import CheckoutStepper from '../components/CheckoutStepper';
 import ConfirmationModal from '../components/ConfirmationModal';
 import RefundPolicyTooltip from '../components/RefundPolicyTooltip';
 import HotelReservationSummaryCard from '../components/HotelReservationSummaryCard';
+import HotelRateNotesCard from '../components/HotelRateNotesCard';
 import { useAuth, getCurrencySymbol } from '../context/AuthContext';
 
 const confirmLocales = {
@@ -822,12 +823,23 @@ const CheckoutPayment = () => {
     const [isLoadingSession, setIsLoadingSession] = useState(!hasNavState && !!sessionId);
     const [showConfirmBack, setShowConfirmBack] = useState(false);
     const [pendingStepId, setPendingStepId] = useState(null);
+    const [rateNotesExpandSignal, setRateNotesExpandSignal] = useState(0);
+
+    const scrollToRateNotes = () => {
+        setRateNotesExpandSignal((prev) => prev + 1);
+        setTimeout(() => {
+            const el = document.getElementById('hotel-rate-notes');
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }, 60);
+    };
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         const urlSessionId = params.get('sessionId');
 
-        // Skip fetching if we already have data from navigation state (guests → payment transition)
+        // Skip full reload if we already have data from navigation state (guests → payment transition)
         if (urlSessionId && !hasNavState) {
             const loadSession = async () => {
                 setIsLoadingSession(true);
@@ -857,6 +869,17 @@ const CheckoutPayment = () => {
                 }
             };
             loadSession();
+        } else if (urlSessionId && hasNavState && !navState.checkRatesData) {
+            // Silently backfill checkRatesData if navigation state omitted it
+            hotelService.getCheckoutSession(urlSessionId)
+                .then((session) => {
+                    if (session && session.success !== false && session.checkRatesData) {
+                        setCheckRatesData(session.checkRatesData);
+                    }
+                })
+                .catch((err) => {
+                    console.error('Failed to backfill checkRatesData in Payment:', err);
+                });
         }
     }, [location.search]);
 
@@ -1463,6 +1486,18 @@ const CheckoutPayment = () => {
                                 )}
                             </div>
                         </div>
+
+                        {/* Important Hotel & Rate Notes from check-rates */}
+                        <HotelRateNotesCard
+                            id="hotel-rate-notes"
+                            checkRatesData={checkRatesData}
+                            selectedRooms={selectedRooms}
+                            hotel={hotel}
+                            lang={currentLang}
+                            variant="payment"
+                            defaultExpanded={true}
+                            forceExpandedSignal={rateNotesExpandSignal}
+                        />
                     </div>
 
                     {/* Google Style Sticky Reservation Summary Sidebar */}
@@ -1486,6 +1521,8 @@ const CheckoutPayment = () => {
                             showSecurityBadge={true}
                             lang={currentLang}
                             expireAt={expireAt}
+                            rateNotesMode="compact"
+                            onViewRateNotes={scrollToRateNotes}
                             actionButton={
                                 <>
                                     <button

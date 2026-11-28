@@ -10,6 +10,7 @@ import ConfirmationModal from '../components/ConfirmationModal';
 import CheckoutTimer from '../components/CheckoutTimer';
 import RefundPolicyTooltip from '../components/RefundPolicyTooltip';
 import HotelReservationSummaryCard from '../components/HotelReservationSummaryCard';
+import HotelRateNotesCard from '../components/HotelRateNotesCard';
 import CrmGuestSelectionModal from '../components/CrmGuestSelectionModal';
 import { useAuth } from '../context/AuthContext';
 
@@ -1188,6 +1189,17 @@ const CheckoutGuestDetails = () => {
     const [pendingStepId, setPendingStepId] = useState(null);
     const [isCrmModalOpen, setIsCrmModalOpen] = useState(false);
     const [targetGuestIndex, setTargetGuestIndex] = useState(null);
+    const [rateNotesExpandSignal, setRateNotesExpandSignal] = useState(0);
+
+    const scrollToRateNotes = useCallback(() => {
+        setRateNotesExpandSignal((prev) => prev + 1);
+        setTimeout(() => {
+            const el = document.getElementById('hotel-rate-notes');
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }, 60);
+    }, []);
 
     // Auto-scroll to top on mount
     useLayoutEffect(() => {
@@ -1329,10 +1341,13 @@ const CheckoutGuestDetails = () => {
                 const response = await hotelService.checkRates(checkRatesRequest);
                 console.log('Checkout check-rates response:', response);
 
-                if (response && Array.isArray(response) && response.length > 0) {
-                    setCheckRatesData(response[0]); // Store the full hotel object from check-rates
-                    if (response[0].rateSearchUuid) {
-                        setRateSearchUuid(response[0].rateSearchUuid);
+                const checkRatesList = Array.isArray(response)
+                    ? response
+                    : (response?.data ? (Array.isArray(response.data) ? response.data : [response.data]) : []);
+                if (checkRatesList.length > 0) {
+                    setCheckRatesData(checkRatesList[0]); // Store the full hotel object from check-rates
+                    if (checkRatesList[0].rateSearchUuid) {
+                        setRateSearchUuid(checkRatesList[0].rateSearchUuid);
                     }
                 }
             } catch (err) {
@@ -2492,6 +2507,18 @@ const CheckoutGuestDetails = () => {
                                 </div>
                             )}
 
+                            {/* Important Hotel & Rate Notes from check-rates */}
+                            <HotelRateNotesCard
+                                id="hotel-rate-notes"
+                                checkRatesData={checkRatesData}
+                                selectedRooms={selectedRooms}
+                                hotel={hotel}
+                                lang={currentLang}
+                                variant="guests"
+                                defaultExpanded={true}
+                                forceExpandedSignal={rateNotesExpandSignal}
+                            />
+
                             {/* Stepper Buttons */}
                             <div className="pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                 <button
@@ -2556,6 +2583,8 @@ const CheckoutGuestDetails = () => {
                             showSecurityBadge={true}
                             lang={currentLang}
                             expireAt={expireAt}
+                            rateNotesMode="compact"
+                            onViewRateNotes={scrollToRateNotes}
                             onChangeRoom={() => {
                                 setPendingStepId(1);
                                 setShowConfirmBack(true);

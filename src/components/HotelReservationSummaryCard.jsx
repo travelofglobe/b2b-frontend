@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import DOMPurify from 'dompurify';
 import RefundPolicyTooltip from './RefundPolicyTooltip';
 import { getCurrencySymbol, useAuth } from '../context/AuthContext';
+import { decodeHtmlEntities, extractRateNotes } from '../utils/rateNotesUtils';
+import { getRateNoteSectionLabel } from './HotelRateNotesCard';
 
 const SUMMARY_LOCALES = {
     en: {
@@ -714,12 +716,22 @@ const SUMMARY_LOCALES = {
         }
 };
 
-const decodeHTMLEntities = (text) => {
-    if (!text || typeof text !== 'string') return text || '';
-    const textarea = document.createElement('textarea');
-    textarea.textContent = text;
-    return textarea.value;
+const RATE_NOTES_VIEW_LOCALES = {
+    en: "View",
+    tr: "İncele",
+    ar: "عرض",
+    es: "Ver",
+    ru: "Подробнее",
+    zh: "查看",
+    ja: "詳細",
+    fa: "مشاهده",
+    fr: "Voir",
+    it: "Vedi",
+    el: "Προβολή",
+    pt: "Ver"
 };
+
+const decodeHTMLEntities = decodeHtmlEntities;
 
 const getBoardLabel = (rawBoard, t, lang) => {
     if (!rawBoard) return t('roomOnly', lang);
@@ -759,7 +771,9 @@ const HotelReservationSummaryCard = ({
     showSecurityBadge = true,
     lang = null,
     expireAt = null,
-    onChangeRoom = null
+    onChangeRoom = null,
+    rateNotesMode = 'inline',
+    onViewRateNotes = null
 }) => {
     const { currencySymbolMap: authCurrencyMap } = useAuth ? useAuth() : { currencySymbolMap: {} };
     const currentLang = (lang || localStorage.getItem('language') || 'tr').split('-')[0].toLowerCase();
@@ -889,8 +903,38 @@ const HotelReservationSummaryCard = ({
         ? checkRatesData?.rooms?.[0]?.rates?.[0]?.refundable
         : (primaryRoom?.hubRateModel?.refundable ?? (primaryRoom?.isRefundable ?? true));
 
-    // Rate notes
-    const rateNotesList = checkRatesData?.notes || hotel?.rateNotes || [];
+    // Rate notes extracted from checkRatesData (rooms[].rates[].notes) with fallbacks
+    const rateNotesData = useMemo(
+        () => extractRateNotes({ checkRatesData, selectedRooms, hotel }),
+        [checkRatesData, selectedRooms, hotel]
+    );
+    const compactRateNoteSections = useMemo(
+        () => rateNotesData.groups.flatMap((g) => g.sections),
+        [rateNotesData]
+    );
+    const compactRateNoteLabels = useMemo(() => {
+        const seen = new Set();
+        const labels = [];
+        compactRateNoteSections.forEach((section) => {
+            if (!section.rawHeading && section.key === 'general') return;
+            const label = getRateNoteSectionLabel(section, currentLang, { compact: true });
+            if (label && !seen.has(label)) {
+                seen.add(label);
+                labels.push(label);
+            }
+        });
+        return labels;
+    }, [compactRateNoteSections, currentLang]);
+    const compactRateNotePreview = useMemo(() => {
+        const firstSection = compactRateNoteSections[0];
+        if (!firstSection) return '';
+        if (firstSection.items?.length > 0) return firstSection.items[0];
+        if (firstSection.paragraphs?.length > 0) return firstSection.paragraphs[0];
+        if (firstSection.html) {
+            return firstSection.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        }
+        return '';
+    }, [compactRateNoteSections]);
 
     return (
         <div className="font-sans antialiased">
@@ -1251,18 +1295,96 @@ const HotelReservationSummaryCard = ({
                         </span>
                     </div>
 
-                    {/* 10. Rate Notes (Preserved) */}
-                    {rateNotesList && rateNotesList.length > 0 && (
-                        <div className="p-3 rounded-2xl bg-[#fef7e0] dark:bg-amber-950/30 border border-[#fce8e6] dark:border-amber-900/50" lang={currentLang}>
-                            <p className="text-[10px] font-semibold text-amber-800 dark:text-amber-400 uppercase tracking-wider mb-1 flex items-center gap-1">
-                                <span className="material-symbols-outlined text-[13px]">info</span>
-                                {t('rateNotes')}
-                            </p>
-                            <div 
-                                className="text-xs font-normal text-amber-900 dark:text-amber-200 space-y-1 max-h-32 overflow-y-auto pr-2 custom-scrollbar html-content"
-                                dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(decodeHTMLEntities(rateNotesList.join('<br/>'))) }}
-                            />
-                        </div>
+                    {/* 10. Rate Notes */}
+                    {rateNotesMode !== 'hidden' && rateNotesData.hasNotes && (
+                        rateNotesMode === 'compact' ? (
+                            <button
+                                type="button"
+                                onClick={() => onViewRateNotes?.()}
+                                className="w-full text-left p-3.5 rounded-2xl bg-[#fef7e0]/85 hover:bg-[#fef7e0] dark:bg-amber-950/30 dark:hover:bg-amber-950/45 border border-amber-200/80 dark:border-amber-900/50 transition-colors cursor-pointer group"
+                                lang={currentLang}
+                            >
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                        <span className="material-symbols-outlined text-[15px] text-amber-700 dark:text-amber-400 shrink-0">info</span>
+                                        <span className="text-[11px] font-semibold text-amber-900 dark:text-amber-300 uppercase tracking-wider truncate">
+                                            {t('rateNotes')}
+                                        </span>
+                                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-200/70 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200 shrink-0">
+                                            {rateNotesData.totalSectionsCount}
+                                        </span>
+                                    </div>
+                                    {onViewRateNotes && (
+                                        <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#0b57d0] dark:text-blue-400 group-hover:underline shrink-0">
+                                            <span>{RATE_NOTES_VIEW_LOCALES[currentLang] || RATE_NOTES_VIEW_LOCALES.en}</span>
+                                            <span className="material-symbols-outlined text-[14px]">arrow_downward</span>
+                                        </span>
+                                    )}
+                                </div>
+
+                                {compactRateNoteLabels.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1.5 mt-2">
+                                        {compactRateNoteLabels.slice(0, 4).map((label, lIdx) => (
+                                            <span
+                                                key={lIdx}
+                                                className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-white/85 dark:bg-slate-900/60 text-amber-950 dark:text-amber-200 border border-amber-200/70 dark:border-amber-800/50"
+                                            >
+                                                {label}
+                                            </span>
+                                        ))}
+                                        {compactRateNoteLabels.length > 4 && (
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100/90 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300">
+                                                +{compactRateNoteLabels.length - 4}
+                                            </span>
+                                        )}
+                                    </div>
+                                ) : compactRateNotePreview ? (
+                                    <p className="text-xs text-amber-900/90 dark:text-amber-200/90 line-clamp-2 leading-relaxed">
+                                        {compactRateNotePreview}
+                                    </p>
+                                ) : null}
+                            </button>
+                        ) : (
+                            <div className="p-3.5 rounded-2xl bg-[#fef7e0]/85 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50" lang={currentLang}>
+                                <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                    <span className="material-symbols-outlined text-[14px]">info</span>
+                                    {t('rateNotes')}
+                                </p>
+                                <div className="text-xs font-normal text-amber-950 dark:text-amber-200 space-y-2.5 max-h-52 overflow-y-auto pr-1.5 custom-scrollbar">
+                                    {compactRateNoteSections.map((section, sIdx) => (
+                                        <div key={sIdx} className="space-y-1">
+                                            {(section.rawHeading || compactRateNoteSections.length > 1) && (
+                                                <p className="font-semibold text-[11px] text-amber-900 dark:text-amber-300">
+                                                    {getRateNoteSectionLabel(section, currentLang)}
+                                                </p>
+                                            )}
+                                            {section.type === 'html' ? (
+                                                <div
+                                                    className="html-content leading-relaxed"
+                                                    dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(section.html) }}
+                                                />
+                                            ) : (
+                                                <>
+                                                    {section.items?.length > 0 && (
+                                                        <ul className="list-disc pl-4 space-y-0.5 leading-relaxed">
+                                                            {section.items.map((item, iIdx) => (
+                                                                <li key={iIdx}>{item}</li>
+                                                            ))}
+                                                        </ul>
+                                                    )}
+                                                    {section.paragraphs?.map((para, pIdx) => (
+                                                        <p key={pIdx} className="leading-relaxed">{para}</p>
+                                                    ))}
+                                                    {section.footnote && (
+                                                        <p className="text-[11px] italic opacity-80">{section.footnote}</p>
+                                                    )}
+                                                </>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )
                     )}
 
                     {/* 11. Optional Custom Action Button / Config */}

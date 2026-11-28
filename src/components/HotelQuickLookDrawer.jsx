@@ -1142,7 +1142,8 @@ const HotelQuickLookDrawer = ({
                 rateCode: freshRateCode || rateCode,
                 hubRateModel: {
                     ...(rateItem?.hubRateModel || {}),
-                    rateCode: freshRateCode || rateItem?.hubRateModel?.rateCode || rateCode
+                    rateCode: freshRateCode || rateItem?.hubRateModel?.rateCode || rateCode,
+                    notes: firstHotel?.rooms?.[0]?.rates?.[0]?.notes || rateItem?.hubRateModel?.notes
                 },
                 cancellationPolicies: rateItem?.hubRateModel?.price?.cancellationPolicies || [],
                 dailyPrices: rateItem?.hubRateModel?.price?.dailyPrices || []
